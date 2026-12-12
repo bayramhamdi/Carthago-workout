@@ -1,6 +1,6 @@
 // CARTHAGO : seance Custom construite (12.12.2026).
 // 1. ALL (defaut) : toute la librairie des parties choisies (Shoulders = tous ses exercices).
-// 2. FULL : 6 exercices par partie, 3 series, preparation avant charge. LIGHT : 4 / 2. RECOVERY : 4 / 1, sans charge.
+// 2. FULL : 6 exercices par partie, 3 series, preparation avant travail. LIGHT : 4 / 2. RECOVERY : 6 / 1, elastiques + mobilite, ni charge ni sauts.
 // 3. La seance est la meme en rouvrant l'app le meme jour ; "Other session" en tire une autre.
 // 4. Plusieurs parties : total <= 60 min (5 parties en FULL => 3 exercices par partie).
 // 5. Rotation : un exercice fait hier (customDone) ne revient pas en premier ; Mark Complete enregistre customDone.
@@ -10,7 +10,7 @@ const { JSDOM, VirtualConsole } = require("jsdom");
 const { readApp, wait } = require("./_harness");
 const fails = []; const chk = (c, m) => { if (!c) fails.push(m); };
 const ctx = {}; vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "app", "program.js"), "utf8") + ";this.L=customLib;this.gz=getZones;", ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "app", "program.js"), "utf8") + ";this.L=customLib;this.gz=getZones;this.rec=isRecoveryExercise;this.band=isBandedExercise;", ctx);
 const L = ctx.L; const NOW = new Date(2026, 11, 14, 9, 0, 0);
 async function run(local, steps) {
   const errors = []; const vc = new VirtualConsole(); vc.on("jsdomError", e => errors.push(e.message));
@@ -27,10 +27,10 @@ async function run(local, steps) {
   const d = dom.window.document; const btn = t => [...d.querySelectorAll("button")].find(b => b.textContent.trim() === t);
   const click = async t => { const b = typeof t === "string" ? btn(t) : t; if (!b) { fails.push("bouton absent : " + t); return; } b.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); await wait(250); };
   await click("Custom");
-  const reg = { arms: "UPPER BODY", shoulders: "UPPER BODY", chest: "UPPER BODY", back: "UPPER BODY", hips: "LOWER BODY", knees: "LOWER BODY", core: "SUPPORT" };
+  const reg = { forearms: "SUPPORT", grip: "SUPPORT", neck: "SUPPORT", calves: "LOWER BODY", ankles: "LOWER BODY", stretch: "RECOVERY", mobility: "RECOVERY", arms: "UPPER BODY", shoulders: "UPPER BODY", chest: "UPPER BODY", back: "UPPER BODY", hips: "LOWER BODY", knees: "LOWER BODY", core: "SUPPORT" };
   for (const p of (local.pickParts || [])) {
     const part = () => [...d.querySelectorAll("button")].find(b => b.textContent.replace(/[^A-Za-z]/g, "") === L[p].label.replace(/[^A-Za-z]/g, "") + "ex");
-    if (!part()) await click([...d.querySelectorAll("button")].find(b => b.textContent.includes(reg[p])));
+    if (!part()) await click([...d.querySelectorAll("button")].filter(b => b.textContent.includes(reg[p])).pop());
     await click(part());
   }
   const o = { d, click, btn, errors, text: () => d.getElementById("root").textContent, ls: k => JSON.parse(dom.window.localStorage.getItem("carthago_" + k) || "null"),
@@ -38,7 +38,7 @@ async function run(local, steps) {
     order: p => [...d.querySelectorAll("span")].map(sp => sp.textContent).filter(t => L[p].exercises.some(e => e.name === t)) };
   await steps(o); const errs = errors.slice(); dom.window.close(); return errs;
 }
-const loaded = (p, n) => /Weight/.test(L[p].exercises.find(e => e.name === n).track || "");
+const loaded = (p, n) => !ctx.rec(L[p].exercises.find(e => e.name === n)); // "travail" (charge, tractions, sauts) par opposition a recuperation
 (async () => {
   let full1, full2, other, light, rec, all, errs;
   errs = await run({ pickParts: ["shoulders"] }, async o => {
@@ -51,7 +51,7 @@ const loaded = (p, n) => /Weight/.test(L[p].exercises.find(e => e.name === n).tr
   });
   chk(!errs.length, "erreurs : " + errs.join(" | "));
   chk(all.length === L.shoulders.exercises.length, "1: ALL = " + all.length + "/" + L.shoulders.exercises.length);
-  chk(full1.length === 6, "2: FULL = " + full1.length + " exercices"); chk(light.length === 4, "2: LIGHT = " + light.length); chk(rec.length === 4, "2: RECOVERY = " + rec.length);
+  chk(full1.length === 6, "2: FULL = " + full1.length + " exercices"); chk(light.length === 4, "2: LIGHT = " + light.length); chk(rec.length === 6, "2: RECOVERY = " + rec.length); chk(rec.filter(n => ctx.band(L.shoulders.exercises.find(e => e.name === n))).length >= 4, "2: RECOVERY Shoulders, moins de 4 elastiques : " + rec.join(", "));
   const fl = full1.map(n => loaded("shoulders", n)); chk(fl.join() === [false, false, true, true, true, true].join(), "2: FULL ordre prep/charge = " + fl.join());
   chk(!rec.some(n => loaded("shoulders", n)), "2: RECOVERY contient de la charge");
   chk(other.length === 6 && other.join() !== full1.join(), "3: Other session identique");
@@ -83,16 +83,28 @@ const loaded = (p, n) => /Weight/.test(L[p].exercises.find(e => e.name === n).tr
   });
   // 7. RECOVERY : Arms (que du charge) emprunte de la mobilite a Shoulders / Stretch, plus aucune charge ; Calves emprunte a Ankles
   const allNames = Object.keys(L).flatMap(p => L[p].exercises.map(e => ({ n: e.name, load: /Weight/.test(e.track || "") })));
-  const shownAll = o => allNames.filter(e => [...o.d.querySelectorAll("span")].some(sp => sp.textContent === e.n));
+  const shownAll = o => allNames.filter((e, i) => allNames.findIndex(x => x.n === e.n) === i && [...o.d.querySelectorAll("span")].some(sp => sp.textContent === e.n));
   await run({ pickParts: ["arms"], customGen: true, condition: "recovery" }, async o => {
     await o.click("RECOVERY");
-    const got = shownAll(o); chk(got.length === 4, "7: Arms recovery = " + got.length + " exercices"); chk(!got.some(e => e.load), "7: Arms recovery garde de la charge : " + got.filter(e => e.load).map(e => e.n).join(", "));
+    const got = shownAll(o); chk(got.length === 6, "7: Arms recovery = " + got.length + " exercices"); chk(!got.some(e => e.load), "7: Arms recovery garde de la charge : " + got.filter(e => e.load).map(e => e.n).join(", "));
     chk(/mobility from Shoulders/.test(o.text()), "7: mention d'emprunt absente"); chk(!o.errors.length, "7: erreurs " + o.errors.join(" | "));
   });
   await run({ pickParts: ["shoulders", "arms"], customGen: true, condition: "recovery" }, async o => {
     await o.click("RECOVERY");
-    const names = [...o.d.querySelectorAll("span")].map(sp => sp.textContent).filter(t => allNames.some(e => e.n === t)); chk(names.length === 8 && new Set(names).size === 8, "7: Shoulders + Arms recovery, doublon ou manque : " + names.length + "/" + new Set(names).size);
+    const names = [...o.d.querySelectorAll("span")].map(sp => sp.textContent).filter(t => allNames.some(e => e.n === t)); chk(names.length === 12 && new Set(names).size === 12, "7: Shoulders + Arms recovery, doublon ou manque : " + names.length + "/" + new Set(names).size);
+  });
+  // 8. RECOVERY Knees : les elastiques / TKE attendus, aucun saut (demande de Bayram du 12.12.2026)
+  await run({ pickParts: ["knees"] }, async o => {
+    await o.click("RECOVERY"); const got = o.order("knees");
+    ["Banded Terminal Knee Extension", "Banded Hamstring Curls", "Poliquin Step Down with TKE", "Step Up with TKE"].forEach(n => chk(got.includes(n), "8: Knees recovery sans " + n));
+    chk(got.length === 6 && !got.some(n => /Jump|Skater|SQUAT$|Sled|Nordic/.test(n)), "8: Knees recovery = " + got.join(", "));
+  });
+  // 9. Partie Mobility dans la librairie : ALL = toute la liste (seances Mobility A + B, sans charge), RECOVERY = 6
+  await run({ pickParts: ["mobility"] }, async o => {
+    chk(L.mobility && L.mobility.exercises.length >= 25 && !L.mobility.exercises.some(e => /Weight/.test(e.track || "")), "9: librairie Mobility = " + (L.mobility && L.mobility.exercises.length));
+    chk(o.shown("mobility").length === L.mobility.exercises.length, "9: ALL Mobility = " + o.shown("mobility").length);
+    await o.click("RECOVERY"); chk(o.order("mobility").length === 6, "9: RECOVERY Mobility = " + o.order("mobility").length); chk(!o.errors.length, "9: erreurs " + o.errors.join(" | "));
   });
   if (fails.length) { console.log("ECHEC customtest :\n  " + fails.join("\n  ")); process.exit(1); }
-  console.log("OK customtest : ALL montre tout, FULL 6x3 / LIGHT 4x2 / RECOVERY 4x1 sans charge, seance stable dans la journee, Other session, <= 60 min, rotation, blessures");
+  console.log("OK customtest : ALL montre tout, FULL 6x3 / LIGHT 4x2 / RECOVERY 6x1 elastiques + mobilite, seance stable dans la journee, Other session, <= 60 min, rotation, blessures");
 })();

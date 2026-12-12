@@ -5803,3 +5803,17 @@ function isRecoveryBlock(blockName) { return recoveryBlocks.some(rb => blockName
 // 14-session queue: ARMOR has no legacy weekday record, its content lives in tier6OverridesA/B.ARMOR
 workoutsA.ARMOR = { title: "FIGHTER ARMOR", time: "", note: "", blocks: [] };
 workoutsB.ARMOR = { title: "FIGHTER ARMOR B", time: "", note: "", blocks: [] };
+
+// Custom : tri des exercices de la librairie (12.12.2026).
+// Recuperation = sans charge ET ni force ni pliometrie : elastiques, TKE, mobilite, CARs, etirements, isometrie douce.
+// Tout le reste (charge, tractions, sauts, gainage dur...) est du travail.
+const CUSTOM_NOT_RECOVERY = /jump|plyo|slam|throw|punch|pull-ups|chin up|inverted row|push-up|push up|skater|dead hang|plate pinch|wrist roller|neck bridge|shoulder tap|side bridge|plank|reverse nordic|perturbation|kick through/i;
+function isRecoveryExercise(ex) { return !/Weight/.test(ex.track || "") && !CUSTOM_NOT_RECOVERY.test(ex.name) && !/explos|max hold/i.test(ex.detail || ""); }
+function isBandedExercise(ex) { return /band|TKE|face ?pull|pull apart|pallof|lat sweep/i.test(ex.name + " " + (ex.detail || "")); }
+function isPowerExercise(ex) { return /jump|plyo|slam|throw|snatch|swing|clean and press|push press/i.test(ex.name) || /explos/i.test(ex.detail || ""); }
+
+// Partie "Mobility" de la librairie Custom (12.12.2026, demande de Bayram) : construite a partir des seances Mobility A et B de la file,
+// sans doublon et sans exercice charge. Elle suit donc automatiquement ces seances.
+customLib.mobility = { label: "Mobility", icon: "\uD83C\uDF00", color: "#009688", exercises: (() => { const seen = new Set(), out = [];
+  [tier6OverridesA, tier6OverridesB].forEach(o => ((o.SATURDAY || {}).blocks || []).forEach(b => b.exercises.forEach(e => { if (!seen.has(e.name) && !/Weight/.test(e.track || "")) { seen.add(e.name); out.push(e); } })));
+  return out; })() };

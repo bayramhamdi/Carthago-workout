@@ -1511,7 +1511,7 @@ function Carthago() {
     if (!customGen || !parts.length) return { gen: false, pick, sets: setsC, per: condition === "recovery" ? 1.5 : condition === "light" ? 2 : 3, n: null, light: {}, borrowed: {} };
     const tk = carthagoTodayKey(); const last = {};
     Object.keys(workoutHistory).sort().forEach(d => { if (d >= tk) return; const h = workoutHistory[d]; ((h && h.customDone) || []).forEach(nm => { last[nm] = d; }); });
-    const base = condition === "full" ? 6 : 4; const per = condition === "full" ? 4 : condition === "light" ? 3 : 2;
+    const base = condition === "light" ? 4 : 6; const per = condition === "full" ? 4 : condition === "light" ? 3 : 2;
     const n = Math.max(2, Math.min(base, Math.floor(60 / (parts.length * per))));
     const hash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return h; };
     const veryLight = {}; const need = {};
@@ -1520,11 +1520,15 @@ function Carthago() {
       const rank = arr => arr.slice().sort((a, b) => L(a) < L(b) ? -1 : L(a) > L(b) ? 1 : hash(tk + ex[a].name) - hash(tk + ex[b].name));
       const rot = (arr, k) => { if (!arr.length || !k) return arr; const o = (customSeed * k) % arr.length; return arr.slice(o).concat(arr.slice(0, o)); };
       let idx = ex.map((_, i) => i); const safe = idx.filter(i => !getZones(ex[i].name).some(z => zoneToInjury(z, injuries))); if (safe.length >= 2) idx = safe;
-      const isLoad = i => /Weight/.test(ex[i].track || "");
-      const prep = rank(idx.filter(i => !isLoad(i))), load = rank(idx.filter(isLoad));
+      // Recuperation (elastiques, mobilite, etirements) vs travail (charge, tractions, sauts). En RECOVERY : 2/3 d'elastiques d'abord, puis mobilite.
+      const isLoad = i => !isRecoveryExercise(ex[i]);
+      const recAll = rank(idx.filter(i => !isLoad(i))); const bandN = Math.ceil(n * 2 / 3);
+      const bands = recAll.filter(i => isBandedExercise(ex[i])), mob = recAll.filter(i => !isBandedExercise(ex[i]));
+      const prep = condition === "recovery" ? rot(bands, bandN).slice(0, bandN).concat(rot(mob, n)).concat(rot(bands, bandN).slice(bandN)) : recAll;
+      const workAll = rank(idx.filter(isLoad)); const load = workAll.filter(i => isPowerExercise(ex[i])).concat(workAll.filter(i => !isPowerExercise(ex[i])));
       const wantPrep = condition === "recovery" ? n : condition === "full" ? Math.min(2, n - 1) : 1;
-      const a = rot(prep, wantPrep).slice(0, wantPrep);
-      const b = rot(load, n - a.length).slice(0, n - a.length);
+      const a = (condition === "recovery" ? prep : rot(prep, wantPrep)).slice(0, wantPrep);
+      const b = condition === "recovery" ? workAll.filter(i => /Weight/.test(ex[i].track || "")).slice(0, n - a.length) : (() => { const k = n - a.length; const pw = load.filter(i => isPowerExercise(ex[i])), st = load.filter(i => !isPowerExercise(ex[i])); const np = Math.min(pw.length, k > 2 ? 1 : 0); return rot(pw, 1).slice(0, np).concat(rot(st, k - np).slice(0, k - np)).concat(rot(pw, 1).slice(np)).slice(0, k); })();
       let out = a.concat(b);
       if (out.length < n) out = out.concat(prep.filter(i => !out.includes(i)).slice(0, n - out.length));
       pick[p] = out; if (condition === "recovery") need[p] = { own: a, loadFill: b };
@@ -1537,9 +1541,9 @@ function Carthago() {
       const used = new Set(); parts.forEach(p => need[p].own.forEach(i => used.add(customLib[p].exercises[i].name)));
       parts.forEach(p => {
         const own = need[p].own; let missing = n - own.length; const got = []; const from = [];
-        (NEAR[p] || []).forEach(src => { const sp = src[0], only = src[1]; const ex = customLib[sp].exercises;
-          let cand = ex.map((_, i) => i).filter(i => !/Weight/.test(ex[i].track || "") && !used.has(ex[i].name) && (!only || only.includes(ex[i].name)) && !getZones(ex[i].name).some(z => zoneToInjury(z, injuries)));
-          cand.sort((x, y) => (last[ex[x].name] || "") < (last[ex[y].name] || "") ? -1 : (last[ex[x].name] || "") > (last[ex[y].name] || "") ? 1 : hash(tk + ex[x].name) - hash(tk + ex[y].name));
+        (NEAR[p] || []).filter(src => customLib[src[0]]).forEach(src => { const sp = src[0], only = src[1]; const ex = customLib[sp].exercises;
+          let cand = ex.map((_, i) => i).filter(i => isRecoveryExercise(ex[i]) && !used.has(ex[i].name) && (!only || only.includes(ex[i].name)) && !getZones(ex[i].name).some(z => zoneToInjury(z, injuries)));
+          cand.sort((x, y) => isBandedExercise(ex[x]) !== isBandedExercise(ex[y]) ? (isBandedExercise(ex[x]) ? -1 : 1) : (last[ex[x].name] || "") < (last[ex[y].name] || "") ? -1 : (last[ex[x].name] || "") > (last[ex[y].name] || "") ? 1 : hash(tk + ex[x].name) - hash(tk + ex[y].name));
           if (cand.length && customSeed) { const o = customSeed % cand.length; cand = cand.slice(o).concat(cand.slice(0, o)); }
           cand.slice(0, Math.max(missing, 0)).forEach(i => { got.push({ p: sp, i }); used.add(ex[i].name); missing--; if (!from.includes(customLib[sp].label)) from.push(customLib[sp].label); }); });
         const fill = need[p].loadFill.slice(0, Math.max(missing, 0));
@@ -2132,7 +2136,7 @@ view === "workout" && queueMode && React.createElement("div", { style: { display
         })(),
         React.createElement("div", { style: { fontSize: 9, color: "var(--smoke)", marginBottom: 8 } }, "Pick body parts. ALL (above) shows every exercise. FULL / LIGHT / RECOVERY builds a session from them."),
         customPlan.gen && React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 10 } },
-          React.createElement("div", { style: { fontSize: 9, color: "var(--smoke)", lineHeight: 1.4 } }, condition.toUpperCase() + ": " + customPlan.n + " exercises per body part, " + customPlan.sets + (customPlan.sets === 1 ? " set" : " sets") + (condition === "recovery" ? ", mobility first, no loading" : ", prep first, then loaded work") + ". Least recent exercises come first."),
+          React.createElement("div", { style: { fontSize: 9, color: "var(--smoke)", lineHeight: 1.4 } }, condition.toUpperCase() + ": " + customPlan.n + " exercises per body part, " + customPlan.sets + (customPlan.sets === 1 ? " set" : " sets") + (condition === "recovery" ? ": bands, mobility and stretches, no loading" : ", prep first, then the work") + ". Least recent exercises come first."),
           React.createElement("button", { onClick: () => { const n2 = customSeed + 1; saveLS("customSeed", { d: carthagoTodayKey(), n: n2 }); setCustomSeed(n2); }, style: { flexShrink: 0, padding: "7px 10px", borderRadius: 10, cursor: "pointer", fontSize: 9, fontWeight: 700, letterSpacing: "0.05em", fontFamily: "var(--disp)", border: "1px solid var(--line-2)", background: "transparent", color: "var(--bone)" } }, "\u21BB Other session")
         ),
 
@@ -2142,7 +2146,7 @@ view === "workout" && queueMode && React.createElement("div", { style: { display
             { id: "upper", label: "UPPER BODY", icon: "\uD83D\uDCAA", color: "var(--recovery)", parts: ["chest", "back", "shoulders", "arms"] },
             { id: "lower", label: "LOWER BODY", icon: "\uD83E\uDDB5", color: "var(--full)", parts: ["hips", "knees", "ankles", "calves"] },
             { id: "support", label: "SUPPORT", icon: "\uD83D\uDD27", color: "#FF6B35", parts: ["core", "neck", "grip", "forearms"] },
-            { id: "recovery", label: "RECOVERY", icon: "\uD83E\uDDD8", color: "#009688", parts: ["stretch"] }
+            { id: "recovery", label: "RECOVERY", icon: "\uD83E\uDDD8", color: "#009688", parts: ["mobility", "stretch"] }
           ];
           // Count selected parts per region
           const regionHasSelection = (r) => r.parts.some(p => customParts[p]);
