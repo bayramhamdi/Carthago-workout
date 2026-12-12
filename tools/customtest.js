@@ -27,7 +27,7 @@ async function run(local, steps) {
   const d = dom.window.document; const btn = t => [...d.querySelectorAll("button")].find(b => b.textContent.trim() === t);
   const click = async t => { const b = typeof t === "string" ? btn(t) : t; if (!b) { fails.push("bouton absent : " + t); return; } b.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); await wait(250); };
   await click("Custom");
-  const reg = { shoulders: "UPPER BODY", chest: "UPPER BODY", back: "UPPER BODY", hips: "LOWER BODY", knees: "LOWER BODY", core: "SUPPORT" };
+  const reg = { arms: "UPPER BODY", shoulders: "UPPER BODY", chest: "UPPER BODY", back: "UPPER BODY", hips: "LOWER BODY", knees: "LOWER BODY", core: "SUPPORT" };
   for (const p of (local.pickParts || [])) {
     const part = () => [...d.querySelectorAll("button")].find(b => b.textContent.replace(/[^A-Za-z]/g, "") === L[p].label.replace(/[^A-Za-z]/g, "") + "ex");
     if (!part()) await click([...d.querySelectorAll("button")].find(b => b.textContent.includes(reg[p])));
@@ -77,8 +77,21 @@ const loaded = (p, n) => /Weight/.test(L[p].exercises.find(e => e.name === n).tr
   chk(saved && saved.customDone && saved.customDone.join() === after[0], "5: customDone = " + JSON.stringify(saved && saved.customDone));
   // 6. blessure epaule sur Chest
   await run({ pickParts: ["chest"], customGen: true, condition: "light", injuries: { shoulder: true } }, async o => {
+    await o.click("LIGHT");
     const got = o.order("chest"); const bad = got.filter(n => ctx.gz(n).includes("shoulder")); const safeN = L.chest.exercises.filter(e => !ctx.gz(e.name).includes("shoulder")).length;
     chk(got.length >= 2, "6: chest = " + got.length); if (safeN >= 2) chk(!bad.length, "6: exercices qui chargent l'epaule choisis : " + bad.join(", "));
+  });
+  // 7. RECOVERY : Arms (que du charge) emprunte de la mobilite a Shoulders / Stretch, plus aucune charge ; Calves emprunte a Ankles
+  const allNames = Object.keys(L).flatMap(p => L[p].exercises.map(e => ({ n: e.name, load: /Weight/.test(e.track || "") })));
+  const shownAll = o => allNames.filter(e => [...o.d.querySelectorAll("span")].some(sp => sp.textContent === e.n));
+  await run({ pickParts: ["arms"], customGen: true, condition: "recovery" }, async o => {
+    await o.click("RECOVERY");
+    const got = shownAll(o); chk(got.length === 4, "7: Arms recovery = " + got.length + " exercices"); chk(!got.some(e => e.load), "7: Arms recovery garde de la charge : " + got.filter(e => e.load).map(e => e.n).join(", "));
+    chk(/mobility from Shoulders/.test(o.text()), "7: mention d'emprunt absente"); chk(!o.errors.length, "7: erreurs " + o.errors.join(" | "));
+  });
+  await run({ pickParts: ["shoulders", "arms"], customGen: true, condition: "recovery" }, async o => {
+    await o.click("RECOVERY");
+    const names = [...o.d.querySelectorAll("span")].map(sp => sp.textContent).filter(t => allNames.some(e => e.n === t)); chk(names.length === 8 && new Set(names).size === 8, "7: Shoulders + Arms recovery, doublon ou manque : " + names.length + "/" + new Set(names).size);
   });
   if (fails.length) { console.log("ECHEC customtest :\n  " + fails.join("\n  ")); process.exit(1); }
   console.log("OK customtest : ALL montre tout, FULL 6x3 / LIGHT 4x2 / RECOVERY 4x1 sans charge, seance stable dans la journee, Other session, <= 60 min, rotation, blessures");

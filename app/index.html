@@ -1315,7 +1315,7 @@ function Carthago() {
       // Save active injuries at time of completion
       const activeInjuries = Object.keys(injuries).filter(z => injuries[z]);
       // Save to history with exercise data + checks + injuries
-      const nh = { ...workoutHistory, [k]: { week, day: dayName, condition, completed: true, completedAt: Date.now(), durationMin, estMin: sessionEst.min, exerciseData: sessionLogs, completedChecks: sessionChecks, injuries: activeInjuries, ...(dayName === "CUSTOM" ? { customDone: Object.keys(customLib).filter(p => customParts[p]).flatMap(p => customLib[p].exercises.filter((e, i) => completedEx["custom-" + p + "-" + i]).map(e => e.name)) } : {}) } };
+      const nh = { ...workoutHistory, [k]: { week, day: dayName, condition, completed: true, completedAt: Date.now(), durationMin, estMin: sessionEst.min, exerciseData: sessionLogs, completedChecks: sessionChecks, injuries: activeInjuries, ...(dayName === "CUSTOM" ? { customDone: [...new Set(Object.keys(customLib).filter(p => customParts[p]).flatMap(p => (customPlan.pick[p] || []).map(it => typeof it === "number" ? [p, it] : [it.p, it.i]).filter(x => completedEx["custom-" + x[0] + "-" + x[1]]).map(x => customLib[x[0]].exercises[x[1]].name)))] } : {}) } };
       saveLS("workoutHistory", nh); setWorkoutHistory(nh);
       if (!wasCompleted) {
         const p0 = cyclePos[tier] || 0; const ncp = { ...cyclePos, [tier]: qmod(p0 + 1, QN) }; if (p0 + 1 >= QN) ncp["c" + tier] = qmod((cyclePos["c" + tier] || 0) + 1, 2); const nld = { ...lastDone, [tier]: k };
@@ -1508,13 +1508,13 @@ function Carthago() {
     const parts = Object.keys(customLib).filter(k => customParts[k]);
     const pick = {}; parts.forEach(p => { pick[p] = customLib[p].exercises.map((_, i) => i); });
     const setsC = condition === "light" ? 2 : condition === "recovery" ? 1 : 3;
-    if (!customGen || !parts.length) return { gen: false, pick, sets: setsC, per: condition === "recovery" ? 1.5 : condition === "light" ? 2 : 3, n: null, light: {} };
+    if (!customGen || !parts.length) return { gen: false, pick, sets: setsC, per: condition === "recovery" ? 1.5 : condition === "light" ? 2 : 3, n: null, light: {}, borrowed: {} };
     const tk = carthagoTodayKey(); const last = {};
     Object.keys(workoutHistory).sort().forEach(d => { if (d >= tk) return; const h = workoutHistory[d]; ((h && h.customDone) || []).forEach(nm => { last[nm] = d; }); });
     const base = condition === "full" ? 6 : 4; const per = condition === "full" ? 4 : condition === "light" ? 3 : 2;
     const n = Math.max(2, Math.min(base, Math.floor(60 / (parts.length * per))));
     const hash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return h; };
-    const veryLight = {};
+    const veryLight = {}; const need = {};
     parts.forEach(p => {
       const ex = customLib[p].exercises; const L = i => last[ex[i].name] || "";
       const rank = arr => arr.slice().sort((a, b) => L(a) < L(b) ? -1 : L(a) > L(b) ? 1 : hash(tk + ex[a].name) - hash(tk + ex[b].name));
@@ -1527,9 +1527,26 @@ function Carthago() {
       const b = rot(load, n - a.length).slice(0, n - a.length);
       let out = a.concat(b);
       if (out.length < n) out = out.concat(prep.filter(i => !out.includes(i)).slice(0, n - out.length));
-      pick[p] = out; if (condition === "recovery" && b.length) veryLight[p] = true;
+      pick[p] = out; if (condition === "recovery") need[p] = { own: a, loadFill: b };
     });
-    return { gen: true, pick, sets: setsC, per, n, light: veryLight };
+    // RECOVERY : une partie qui manque d'exercices sans charge (Arms, Forearms, Grip, Calves...) emprunte aux parties voisines au lieu de garder du charge.
+    const borrowed = {};
+    if (condition === "recovery") {
+      const LAT = ["Loaded Lat Stretch", "On Bench Lat Stretch to Hip Stretch"], LEG = ["Band Assisted Straight Leg Raise", "Figure 4 Flow"];
+      const NEAR = { arms: [["shoulders"], ["stretch", ["Deep Chest Stretch ISO"].concat(LAT)]], forearms: [["grip"], ["stretch", LAT]], grip: [["forearms"], ["stretch", LAT]], calves: [["ankles"], ["stretch", LEG]], ankles: [["calves"], ["stretch", LEG]], chest: [["shoulders"]], back: [["stretch", LAT], ["shoulders"]], core: [["hips"]] };
+      const used = new Set(); parts.forEach(p => need[p].own.forEach(i => used.add(customLib[p].exercises[i].name)));
+      parts.forEach(p => {
+        const own = need[p].own; let missing = n - own.length; const got = []; const from = [];
+        (NEAR[p] || []).forEach(src => { const sp = src[0], only = src[1]; const ex = customLib[sp].exercises;
+          let cand = ex.map((_, i) => i).filter(i => !/Weight/.test(ex[i].track || "") && !used.has(ex[i].name) && (!only || only.includes(ex[i].name)) && !getZones(ex[i].name).some(z => zoneToInjury(z, injuries)));
+          cand.sort((x, y) => (last[ex[x].name] || "") < (last[ex[y].name] || "") ? -1 : (last[ex[x].name] || "") > (last[ex[y].name] || "") ? 1 : hash(tk + ex[x].name) - hash(tk + ex[y].name));
+          if (cand.length && customSeed) { const o = customSeed % cand.length; cand = cand.slice(o).concat(cand.slice(0, o)); }
+          cand.slice(0, Math.max(missing, 0)).forEach(i => { got.push({ p: sp, i }); used.add(ex[i].name); missing--; if (!from.includes(customLib[sp].label)) from.push(customLib[sp].label); }); });
+        const fill = need[p].loadFill.slice(0, Math.max(missing, 0));
+        pick[p] = own.concat(got).concat(fill); if (fill.length) veryLight[p] = true; if (from.length) borrowed[p] = from.join(" + ");
+      });
+    }
+    return { gen: true, pick, sets: setsC, per, n, light: veryLight, borrowed };
   })();
   const sessionNames = new Set(); ((wo && wo.blocks) || []).forEach(b => b.exercises.forEach(e => sessionNames.add(e.name)));
   const swapCands = (block, name) => { const idx = getSwapIndex(); const kind = blockKind(block.name); const words = SWAP_WORDS.filter(w => kind.includes(w)); const soft = /MOBILITY|STRETCH|CARS|PREP|WARM-UP/; const exact = {}, near = {}; Object.keys(idx).forEach(k => { const isExact = k === kind; if (!isExact && !words.some(w => k.includes(w))) return; if (!isExact && soft.test(k) && !soft.test(kind)) return; Object.values(idx[k]).forEach(e => { if (sessionNames.has(e.name) || e.name === name) return; if (isExact) exact[e.name] = e; else if (!exact[e.name]) near[e.name] = e; }); }); const all = Object.values(exact).concat(Object.values(near).filter(e => !exact[e.name])); const mp = patternOf(name); if (!mp) return all; const same = all.filter(e => { const p = patternOf(e.name); return !p || p === mp; }); return same.length ? same : all; };
@@ -2189,9 +2206,9 @@ view === "workout" && queueMode && React.createElement("div", { style: { display
           return React.createElement("div", { key: partKey, style: { marginBottom: 10, border: "1px solid " + part.color + "30", borderRadius: 8, overflow: "hidden" } },
             React.createElement("div", { style: { background: part.color + "12", borderBottom: "1px solid " + part.color + "25", padding: "6px 10px", display: "flex", justifyContent: "space-between", alignItems: "center" } },
               React.createElement("span", { style: { fontSize: 10, fontWeight: 700, color: part.color, letterSpacing: 0.5 } }, part.icon + " " + part.label.toUpperCase()),
-              React.createElement("span", { style: { fontSize: 8, color: "var(--smoke)" } }, adjSetsCustom + (adjSetsCustom === 1 ? " set" : " sets") + (customPlan.light[partKey] ? " \u00B7 very light load" : ""))
+              React.createElement("span", { style: { fontSize: 8, color: "var(--smoke)" } }, adjSetsCustom + (adjSetsCustom === 1 ? " set" : " sets") + (customPlan.borrowed[partKey] ? " \u00B7 mobility from " + customPlan.borrowed[partKey] : "") + (customPlan.light[partKey] ? " \u00B7 very light load" : ""))
             ),
-            (customPlan.pick[partKey] || []).map((ei) => { const ex = part.exercises[ei];
+            (customPlan.pick[partKey] || []).map(it => typeof it === "number" ? [partKey, it] : [it.p, it.i]).map(([partKey, ei]) => { const ex = customLib[partKey].exercises[ei];
               const ek = `custom-${partKey}-${ei}`;
               const nSetsC = Math.min(adjSetsCustom + (xSets[ek] || 0), 8);
               const tk = `custom-t-${partKey}-${ei}`;
@@ -2202,7 +2219,7 @@ view === "workout" && queueMode && React.createElement("div", { style: { display
               const exZones = getZones(ex.name);
               const hasInjury = exZones.some(z => zoneToInjury(z, injuries));
               const injLabel = hasInjury ? exZones.filter(z => zoneToInjury(z, injuries)).map(z => zoneLabel(z)).join(", ") : "";
-              return React.createElement("div", { key: ei, style: { padding: "10px 12px", borderBottom: "1px solid var(--line)", background: hasInjury ? "rgba(240,96,76,.07)" : "transparent" } },
+              return React.createElement("div", { key: partKey + "-" + ei, style: { padding: "10px 12px", borderBottom: "1px solid var(--line)", background: hasInjury ? "rgba(240,96,76,.07)" : "transparent" } },
                 hasInjury && React.createElement("div", { style: { fontSize: 8, color: "var(--recovery)", fontWeight: 600, marginBottom: 3, display: "flex", alignItems: "center", gap: 4 } }, "\u26A0\uFE0F Loads " + injLabel + ": lighten or skip"),
                 React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 6, flex: 1 } },
                   React.createElement("button", { onClick: () => toggle(ek), style: { width: 22, height: 22, borderRadius: 7, border: "2px solid " + (dn ? "var(--ember)" : "var(--line-2)"), background: dn ? "var(--ember)" : "transparent", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, boxShadow: dn ? "0 0 9px rgba(255,90,31,.6)" : "none", animation: ek === flashEx ? "matchstrike .55s ease-out" : "none", transition: ".15s" } }, dn && React.createElement("span", { style: { color: "#fff", fontSize: 12 } }, "\u2713")),
