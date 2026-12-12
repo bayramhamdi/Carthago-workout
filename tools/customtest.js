@@ -1,0 +1,85 @@
+// CARTHAGO : seance Custom construite (12.12.2026).
+// 1. ALL (defaut) : toute la librairie des parties choisies (Shoulders = tous ses exercices).
+// 2. FULL : 6 exercices par partie, 3 series, preparation avant charge. LIGHT : 4 / 2. RECOVERY : 4 / 1, sans charge.
+// 3. La seance est la meme en rouvrant l'app le meme jour ; "Other session" en tire une autre.
+// 4. Plusieurs parties : total <= 60 min (5 parties en FULL => 3 exercices par partie).
+// 5. Rotation : un exercice fait hier (customDone) ne revient pas en premier ; Mark Complete enregistre customDone.
+// 6. Zone blessee : les exercices qui chargent la zone marquee ne sont pas choisis.
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const { JSDOM, VirtualConsole } = require("jsdom");
+const { readApp, wait } = require("./_harness");
+const fails = []; const chk = (c, m) => { if (!c) fails.push(m); };
+const ctx = {}; vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "app", "program.js"), "utf8") + ";this.L=customLib;this.gz=getZones;", ctx);
+const L = ctx.L; const NOW = new Date(2026, 11, 14, 9, 0, 0);
+async function run(local, steps) {
+  const errors = []; const vc = new VirtualConsole(); vc.on("jsdomError", e => errors.push(e.message));
+  const dom = new JSDOM(readApp(), { url: "http://localhost/", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
+    beforeParse(w) {
+      const R = w.Date, off = NOW.getTime() - R.now();
+      class D extends R { constructor(...a) { if (a.length === 0) super(R.now() + off); else super(...a); } static now() { return R.now() + off; } }
+      w.Date = D;
+      const ls = Object.assign({ tier: 5, cpMode: "v2", queueMode: true, workoutHistory: {}, view: "workout", cyclePos: { 4: 0, 5: 0, 6: 0, q: 14 } }, local);
+      Object.keys(ls).forEach(k => w.localStorage.setItem("carthago_" + k, JSON.stringify(ls[k])));
+      w.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }); w.scrollTo = () => {};
+    } });
+  await wait(1300);
+  const d = dom.window.document; const btn = t => [...d.querySelectorAll("button")].find(b => b.textContent.trim() === t);
+  const click = async t => { const b = typeof t === "string" ? btn(t) : t; if (!b) { fails.push("bouton absent : " + t); return; } b.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); await wait(250); };
+  await click("Custom");
+  const reg = { shoulders: "UPPER BODY", chest: "UPPER BODY", back: "UPPER BODY", hips: "LOWER BODY", knees: "LOWER BODY", core: "SUPPORT" };
+  for (const p of (local.pickParts || [])) {
+    const part = () => [...d.querySelectorAll("button")].find(b => b.textContent.replace(/[^A-Za-z]/g, "") === L[p].label.replace(/[^A-Za-z]/g, "") + "ex");
+    if (!part()) await click([...d.querySelectorAll("button")].find(b => b.textContent.includes(reg[p])));
+    await click(part());
+  }
+  const o = { d, click, btn, errors, text: () => d.getElementById("root").textContent, ls: k => JSON.parse(dom.window.localStorage.getItem("carthago_" + k) || "null"),
+    shown: p => L[p].exercises.filter(e => [...d.querySelectorAll("span")].some(sp => sp.textContent === e.name)).map(e => e.name),
+    order: p => [...d.querySelectorAll("span")].map(sp => sp.textContent).filter(t => L[p].exercises.some(e => e.name === t)) };
+  await steps(o); const errs = errors.slice(); dom.window.close(); return errs;
+}
+const loaded = (p, n) => /Weight/.test(L[p].exercises.find(e => e.name === n).track || "");
+(async () => {
+  let full1, full2, other, light, rec, all, errs;
+  errs = await run({ pickParts: ["shoulders"] }, async o => {
+    all = o.shown("shoulders");
+    await o.click("FULL"); full1 = o.order("shoulders"); chk(/FULL: 6 exercises per body part, 3 sets/.test(o.text()), "2: texte FULL absent");
+    await o.click("LIGHT"); light = o.order("shoulders");
+    await o.click("RECOVERY"); rec = o.order("shoulders");
+    await o.click("FULL"); await o.click("↻ Other session"); other = o.order("shoulders");
+    await o.click("ALL"); chk(o.shown("shoulders").length === L.shoulders.exercises.length, "1: ALL apres retour ne montre pas tout");
+  });
+  chk(!errs.length, "erreurs : " + errs.join(" | "));
+  chk(all.length === L.shoulders.exercises.length, "1: ALL = " + all.length + "/" + L.shoulders.exercises.length);
+  chk(full1.length === 6, "2: FULL = " + full1.length + " exercices"); chk(light.length === 4, "2: LIGHT = " + light.length); chk(rec.length === 4, "2: RECOVERY = " + rec.length);
+  const fl = full1.map(n => loaded("shoulders", n)); chk(fl.join() === [false, false, true, true, true, true].join(), "2: FULL ordre prep/charge = " + fl.join());
+  chk(!rec.some(n => loaded("shoulders", n)), "2: RECOVERY contient de la charge");
+  chk(other.length === 6 && other.join() !== full1.join(), "3: Other session identique");
+  // 3. meme seance en rouvrant (customGen persiste, condition full)
+  await run({ pickParts: ["shoulders"], customGen: true, condition: "full" }, async o => { full2 = o.order("shoulders"); });
+  chk(full2.join() === full1.join(), "3: seance differente en rouvrant : " + full2.join(" / "));
+  // 4. cinq parties en FULL
+  await run({ pickParts: ["shoulders", "hips", "knees", "back", "core"], customGen: true, condition: "full" }, async o => {
+    ["shoulders", "hips", "knees", "back", "core"].forEach(p => chk(o.order(p).length >= 3 && o.order(p).length <= 4, "4: " + p + " = " + o.order(p).length));
+    const m = o.text().match(/~(\d+) min/); chk(m && +m[1] <= 60, "4: temps " + (m && m[0]));
+  });
+  // 5. rotation + enregistrement
+  let after, saved;
+  await run({ pickParts: ["shoulders"], customGen: true, condition: "full", workoutHistory: { "2026-12-13": { completed: true, day: "CUSTOM", customDone: full1.slice() } } }, async o => {
+    after = o.order("shoulders"); if (!after.length) { console.log("DEBUG", o.errors, o.text().slice(0, 900)); return; }
+    const row = [...o.d.querySelectorAll("span")].find(sp => sp.textContent === after[0]); const cb = row.parentElement.querySelector("button"); await o.click(cb);
+    const mc = [...o.d.querySelectorAll("button")].find(x => /MARK SESSION COMPLETE/i.test(x.textContent)); await o.click(mc);
+    saved = (o.ls("workoutHistory") || {})["2026-12-14"];
+  });
+  const fresh = L.shoulders.exercises.map(e => e.name).filter(n => loaded("shoulders", n) && !full1.includes(n));
+  chk(after.length === 6 && !after.filter(n => !loaded("shoulders", n)).some(n => full1.includes(n)), "5: preparation d'hier reprise");
+  chk(fresh.every(n => after.includes(n)), "5: exercices charges pas faits hier absents : " + fresh.filter(n => !after.includes(n)).join(", "));
+  chk(saved && saved.customDone && saved.customDone.join() === after[0], "5: customDone = " + JSON.stringify(saved && saved.customDone));
+  // 6. blessure epaule sur Chest
+  await run({ pickParts: ["chest"], customGen: true, condition: "light", injuries: { shoulder: true } }, async o => {
+    const got = o.order("chest"); const bad = got.filter(n => ctx.gz(n).includes("shoulder")); const safeN = L.chest.exercises.filter(e => !ctx.gz(e.name).includes("shoulder")).length;
+    chk(got.length >= 2, "6: chest = " + got.length); if (safeN >= 2) chk(!bad.length, "6: exercices qui chargent l'epaule choisis : " + bad.join(", "));
+  });
+  if (fails.length) { console.log("ECHEC customtest :\n  " + fails.join("\n  ")); process.exit(1); }
+  console.log("OK customtest : ALL montre tout, FULL 6x3 / LIGHT 4x2 / RECOVERY 4x1 sans charge, seance stable dans la journee, Other session, <= 60 min, rotation, blessures");
+})();
