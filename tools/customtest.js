@@ -105,6 +105,14 @@ const loaded = (p, n) => !ctx.rec(L[p].exercises.find(e => e.name === n)); // "t
     chk(o.shown("mobility").length === L.mobility.exercises.length, "9: ALL Mobility = " + o.shown("mobility").length);
     await o.click("RECOVERY"); chk(o.order("mobility").length === 6, "9: RECOVERY Mobility = " + o.order("mobility").length); chk(!o.errors.length, "9: erreurs " + o.errors.join(" | "));
   });
+  // 10. Plusieurs parties qui partagent des exercices : aucun doublon, dans aucun mode
+  const dupes = o => { const all = [...new Set(Object.keys(L).flatMap(q => L[q].exercises.map(e => e.name)))]; const got = [...o.d.querySelectorAll("span")].map(sp => sp.textContent).filter(t => all.includes(t)); return got.filter((n, i) => got.indexOf(n) !== i); };
+  for (const combo of [["shoulders", "hips", "mobility"], ["ankles", "calves", "knees"], ["shoulders", "chest", "back", "mobility"]]) {
+    await run({ pickParts: combo }, async o => {
+      for (const m of ["ALL", "FULL", "LIGHT", "RECOVERY"]) { await o.click(m); const d2 = dupes(o); chk(!d2.length, "10: doublons " + combo.join("+") + " en " + m + " : " + [...new Set(d2)].join(", ")); }
+      chk(!o.errors.length, "10: erreurs " + o.errors.join(" | "));
+    });
+  }
   if (fails.length) { console.log("ECHEC customtest :\n  " + fails.join("\n  ")); process.exit(1); }
   console.log("OK customtest : ALL montre tout, FULL 6x3 / LIGHT 4x2 / RECOVERY 6x1 elastiques + mobilite, seance stable dans la journee, Other session, <= 60 min, rotation, blessures");
 })();
