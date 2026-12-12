@@ -10,7 +10,7 @@ const { JSDOM, VirtualConsole } = require("jsdom");
 const { readApp, wait } = require("./_harness");
 const fails = []; const chk = (c, m) => { if (!c) fails.push(m); };
 const ctx = {}; vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "app", "program.js"), "utf8") + ";this.L=customLib;this.gz=getZones;this.rec=isRecoveryExercise;this.band=isBandedExercise;", ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "app", "program.js"), "utf8") + ";this.L=customLib;this.gz=getZones;this.rec=isRecoveryExercise;this.band=isBandedExercise;this.phase=customPhase;", ctx);
 const L = ctx.L; const NOW = new Date(2026, 11, 14, 9, 0, 0);
 async function run(local, steps) {
   const errors = []; const vc = new VirtualConsole(); vc.on("jsdomError", e => errors.push(e.message));
@@ -52,7 +52,7 @@ const loaded = (p, n) => !ctx.rec(L[p].exercises.find(e => e.name === n)); // "t
   chk(!errs.length, "erreurs : " + errs.join(" | "));
   chk(all.length === L.shoulders.exercises.length, "1: ALL = " + all.length + "/" + L.shoulders.exercises.length);
   chk(full1.length === 6, "2: FULL = " + full1.length + " exercices"); chk(light.length === 4, "2: LIGHT = " + light.length); chk(rec.length === 6, "2: RECOVERY = " + rec.length); chk(rec.filter(n => ctx.band(L.shoulders.exercises.find(e => e.name === n))).length >= 4, "2: RECOVERY Shoulders, moins de 4 elastiques : " + rec.join(", "));
-  const fl = full1.map(n => loaded("shoulders", n)); chk(fl.join() === [false, false, true, true, true, true].join(), "2: FULL ordre prep/charge = " + fl.join());
+  const fl = full1.map(n => ctx.phase(L.shoulders.exercises.find(e => e.name === n), "shoulders", "full")); chk(fl.every((v, k) => !k || fl[k - 1] <= v) && fl[0] <= 1 && fl.filter(v => v >= 2 && v <= 4).length === 4, "2: FULL ordre des phases = " + fl.join());
   chk(!rec.some(n => loaded("shoulders", n)), "2: RECOVERY contient de la charge");
   chk(other.length === 6 && other.join() !== full1.join(), "3: Other session identique");
   // 3. meme seance en rouvrant (customGen persiste, condition full)
@@ -113,6 +113,21 @@ const loaded = (p, n) => !ctx.rec(L[p].exercises.find(e => e.name === n)); // "t
       chk(!o.errors.length, "10: erreurs " + o.errors.join(" | "));
     });
   }
+  // 11. Ordre logique sur plusieurs parties : phases dans l'ordre (mobilite, elastiques, puissance, force, accessoires, etirements),
+  //     chaque exercice garde l'etiquette de sa partie, et ALL reste range par partie du corps.
+  await run({ pickParts: ["arms", "hips", "chest", "core"] }, async o => {
+    const find = n => { for (const p of ["arms", "hips", "chest", "core"]) { const e = L[p].exercises.find(x => x.name === n); if (e) return [e, p]; } return null; };
+    const all = [...new Set(Object.keys(L).flatMap(q => L[q].exercises.map(e => e.name)))];
+    for (const m of ["FULL", "LIGHT", "RECOVERY"]) {
+      await o.click(m); const seq = [...o.d.querySelectorAll("span")].map(sp => sp.textContent).filter(t => all.includes(t));
+      const ph = seq.map(n => { const f = find(n); return f ? ctx.phase(f[0], f[1], m.toLowerCase()) : null; }).filter(v => v !== null);
+      chk(ph.length >= 8 && ph.every((v, k) => !k || ph[k - 1] <= v), "11: " + m + " phases pas dans l'ordre : " + ph.join());
+      chk(/1 \u00B7 (MOBILITY|ACTIVATION)/.test(o.text()), "11: " + m + " sans en-tete de phase");
+    }
+    await o.click("FULL"); const t2 = o.text(); chk(t2.indexOf("TRAP BAR DEADLIFT") > 0 && t2.indexOf("TRAP BAR DEADLIFT") < t2.indexOf("BENCH PRESS"), "11: FULL, deadlift pas avant bench");
+    chk(/STRENGTH/.test(t2) && /ACCESSORY/.test(t2) && t2.indexOf("STRENGTH") < t2.indexOf("ACCESSORY"), "11: STRENGTH / ACCESSORY");
+    await o.click("ALL"); chk(!/1 \u00B7 MOBILITY/.test(o.text()) && /ARMS/.test(o.text()), "11: ALL n'est plus range par partie"); chk(!o.errors.length, "11: erreurs " + o.errors.join(" | "));
+  });
   if (fails.length) { console.log("ECHEC customtest :\n  " + fails.join("\n  ")); process.exit(1); }
   console.log("OK customtest : ALL montre tout, FULL 6x3 / LIGHT 4x2 / RECOVERY 6x1 elastiques + mobilite, seance stable dans la journee, Other session, <= 60 min, rotation, blessures");
 })();

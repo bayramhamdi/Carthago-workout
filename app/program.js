@@ -5817,3 +5817,17 @@ function isPowerExercise(ex) { return /jump|plyo|slam|throw|snatch|swing|clean a
 customLib.mobility = { label: "Mobility", icon: "\uD83C\uDF00", color: "#009688", exercises: (() => { const seen = new Set(), out = [];
   [tier6OverridesA, tier6OverridesB].forEach(o => ((o.SATURDAY || {}).blocks || []).forEach(b => b.exercises.forEach(e => { if (!seen.has(e.name) && !/Weight/.test(e.track || "")) { seen.add(e.name); out.push(e); } })));
   return out; })() };
+
+// Custom : ordre logique d'une seance construite (12.12.2026). Phases : mobilite, activation aux elastiques, puissance, force (grosses parties,
+// benchmarks d'abord), accessoires (petites parties), etirements statiques a la fin. Dans une phase : grosses parties avant les petites.
+const CUSTOM_PART_ORDER = ["hips", "knees", "back", "chest", "shoulders", "arms", "core", "grip", "forearms", "neck", "calves", "ankles", "mobility", "stretch"];
+const CUSTOM_SMALL_PARTS = ["arms", "core", "grip", "forearms", "neck", "calves", "ankles"];
+const CUSTOM_PHASES = [["MOBILITY", "#009688"], ["ACTIVATION \u00B7 BANDS", "#E0A030"], ["POWER", "#FF6B35"], ["STRENGTH", "#3ECF8E"], ["ACCESSORY", "#7FB6FF"], ["STRETCH", "#9C8ADE"]];
+function isStaticStretch(ex) { return isRecoveryExercise(ex) && /stretch|release|distraction/i.test(ex.name); }
+function customPhase(ex, part, mode) {
+  if (isStaticStretch(ex)) return 5;
+  if (isRecoveryExercise(ex)) return isBandedExercise(ex) ? 1 : 0;
+  if (mode === "recovery") return 4;
+  if (isPowerExercise(ex)) return 2;
+  return CUSTOM_SMALL_PARTS.includes(part) ? 4 : 3;
+}
