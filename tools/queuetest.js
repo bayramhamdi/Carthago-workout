@@ -156,15 +156,16 @@ const base = { tier: 5, cpMode: "v2", queueMode: true, workoutHistory: {}, view:
   });
   chk(recTxt.includes("Pallof Press") && !/skipped|flagged/.test(recTxt), "15: Full Body Flow saute encore un exercice");
   // 16. Armor (jamais FULL) : pas de "PR attempts only on FULL days" ; Plate Pinch (Seconds + Weight) = SEC + KG
-  let armorB = "", pinch = null;
+  let armorB = "", pinch = null, pinchTimer = false;
   await run({ ...base, cyclePos: { 4: 0, 5: 12, 6: 0, q: 14 } }, async (o) => { armorB = o.text(); });
   await run({ ...base, cyclePos: { 4: 0, 5: 7, 6: 0, q: 14 } }, async (o) => {
     const name = [...o.w.document.querySelectorAll("*")].find(el => el.children.length === 0 && el.textContent.trim() === "Plate Pinch Hold");
     let card = name; while (card && !/\+ SET/.test(card.textContent)) card = card.parentElement;
     pinch = card ? [...card.querySelectorAll("span")].map(x => x.textContent.trim()).filter(t => /^(REPS|DIST|KG|SEC|MIN)$/.test(t)) : null;
+    pinchTimer = !!(card && [...card.querySelectorAll("button")].some(b => /START TIMER/.test(b.textContent)));
   });
   chk(/same weight, fewer sets/.test(armorB) && !/PR attempts only on FULL/.test(armorB), "16: Armor parle de jours FULL");
-  chk(pinch && pinch.join(",") === "SEC,KG", "16: lignes Plate Pinch = " + JSON.stringify(pinch));
+  chk(pinchTimer, "16: Plate Pinch Hold sans bouton START TIMER"); chk(pinch && pinch.join(",") === "SEC,KG", "16: lignes Plate Pinch = " + JSON.stringify(pinch));
   // 17. LIGHT : jamais moins de 2 series sur un bloc prevu a 3+ (Arms A light : Biceps 2 sets, Warm-up 1 set)
   const setsOf = (o, bn) => { const sp = [...o.w.document.querySelectorAll("span")].find(x => x.textContent.trim() === bn); return sp && sp.parentElement.children[1] ? sp.parentElement.children[1].textContent.trim() : null; };
   let bi = null, wu = null, grip = null, swapTxt = "";
