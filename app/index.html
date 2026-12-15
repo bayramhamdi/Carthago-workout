@@ -1559,10 +1559,10 @@ function Carthago() {
     const cp = customPlanRaw; const parts = Object.keys(customLib).filter(k => customParts[k]); const pair = (p, it) => typeof it === "number" ? [p, it] : [it.p, it.i];
     const setTxt = cp.sets + (cp.sets === 1 ? " set" : " sets");
     if (!cp.gen) return { ...cp, notes: "", groups: parts.map(p => ({ key: p, label: customLib[p].label, icon: customLib[p].icon, color: customLib[p].color, note: setTxt, items: (cp.pick[p] || []).map(it => pair(p, it)) })) };
-    const all = []; parts.forEach(p => (cp.pick[p] || []).forEach((it, k) => { const x = pair(p, it); const ex = customLib[x[0]].exercises[x[1]]; all.push({ x, home: p, k, ph: customPhase(ex, p, condition), big: ex.name === ex.name.toUpperCase() ? 0 : 1 }); }));
+    const all = []; parts.forEach(p => (cp.pick[p] || []).forEach((it, k) => { const x = pair(p, it); const ex = customLib[x[0]].exercises[x[1]]; all.push({ x, home: p, k, ph: customPhase(ex, p, condition), big: ex.name === ex.name.toUpperCase() ? 0 : 1, plank: isPlankExercise(ex) ? 1 : 0 }); }));
     const po = p => { const i = CUSTOM_PART_ORDER.indexOf(p); return i < 0 ? 99 : i; };
     const groups = []; let num = 0;
-    CUSTOM_PHASES.forEach((ph, pi) => { const its = all.filter(a => a.ph === pi).sort((a, b) => po(a.home) - po(b.home) || a.big - b.big || a.k - b.k); if (!its.length) return; num++;
+    CUSTOM_PHASES.forEach((ph, pi) => { const its = all.filter(a => a.ph === pi).sort((a, b) => a.plank - b.plank || po(a.home) - po(b.home) || a.big - b.big || a.k - b.k); if (!its.length) return; num++;
       groups.push({ key: "phase" + pi, label: num + " \u00B7 " + (pi === 4 && condition === "recovery" ? "LIGHT WORK" : ph[0]), icon: "", color: ph[1], note: its.length + (its.length === 1 ? " exercise \u00B7 " : " exercises \u00B7 ") + setTxt, items: its.map(a => a.x) }); });
     const notes = parts.filter(p => cp.borrowed[p]).map(p => " " + customLib[p].label + ": mobility from " + cp.borrowed[p] + ".").join("") + parts.filter(p => cp.light[p]).map(p => " " + customLib[p].label + ": very light load.").join("");
     return { ...cp, notes, groups };

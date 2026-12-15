@@ -128,6 +128,14 @@ const loaded = (p, n) => !ctx.rec(L[p].exercises.find(e => e.name === n)); // "t
     chk(/STRENGTH/.test(t2) && /ACCESSORY/.test(t2) && t2.indexOf("STRENGTH") < t2.indexOf("ACCESSORY"), "11: STRENGTH / ACCESSORY");
     await o.click("ALL"); chk(!/1 \u00B7 MOBILITY/.test(o.text()) && /ARMS/.test(o.text()), "11: ALL n'est plus range par partie"); chk(!o.errors.length, "11: erreurs " + o.errors.join(" | "));
   });
+  // 12. Core dans une seance construite : la planche vient apres tout le reste du travail (seuls les etirements la suivent)
+  await run({ pickParts: ["core", "arms", "chest"] }, async o => {
+    const all = [...new Set(Object.keys(L).flatMap(q => L[q].exercises.map(e => e.name)))];
+    for (const m of ["FULL", "LIGHT"]) { await o.click(m); const seq = [...o.d.querySelectorAll("span")].map(sp => sp.textContent).filter(t => all.includes(t));
+      const pi = seq.findIndex(n => /^plank\b/i.test(n)); chk(pi >= 0, "12: " + m + " sans planche");
+      const after = seq.slice(pi + 1).filter(n => !/^plank\b/i.test(n)); chk(after.every(n => /stretch|release|distraction/i.test(n)), "12: " + m + " exercices apres la planche : " + after.join(", ")); }
+    await o.click("ALL"); const cs = o.order("core"); chk(/^plank/i.test(cs[cs.length - 1]), "12: ALL, core ne finit pas par une planche : " + cs.slice(-2).join(", "));
+  });
   if (fails.length) { console.log("ECHEC customtest :\n  " + fails.join("\n  ")); process.exit(1); }
   console.log("OK customtest : ALL montre tout, FULL 6x3 / LIGHT 4x2 / RECOVERY 6x1 elastiques + mobilite, seance stable dans la journee, Other session, <= 60 min, rotation, blessures");
 })();

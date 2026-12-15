@@ -5831,3 +5831,11 @@ function customPhase(ex, part, mode) {
   if (isPowerExercise(ex)) return 2;
   return CUSTOM_SMALL_PARTS.includes(part) ? 4 : 3;
 }
+
+// Regle de Bayram (15.12.2026) : s'il y a du core dans la seance, la planche passe en dernier.
+// Planche = nom qui commence par "Plank" (PLANK, Plank, Plank Kettlebell Saw). Hip Flexor Plank (echauffement hanches) n'est pas concerne.
+function isPlankExercise(ex) { return /^plank\b/i.test(ex.name); }
+[tier6OverridesA, tier6OverridesB, recoveryWorkouts, workoutsA, workoutsB].forEach(o => Object.values(o || {}).forEach(d => ((d && d.blocks) || []).forEach(b => {
+  if (/CORE/i.test(b.name) && b.exercises.some(isPlankExercise)) b.exercises = b.exercises.filter(e => !isPlankExercise(e)).concat(b.exercises.filter(isPlankExercise));
+})));
+customLib.core.exercises = customLib.core.exercises.filter(e => !isPlankExercise(e)).concat(customLib.core.exercises.filter(isPlankExercise));

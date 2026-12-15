@@ -212,6 +212,10 @@ const base = { tier: 5, cpMode: "v2", queueMode: true, workoutHistory: {}, view:
   let mobDef = "";
   await run({ ...base, cyclePos: { 4: 0, 5: 6, 6: 0, q: 14 } }, async (o) => { mobDef = o.text(); });
   chk(mobDef.includes("Shin Box Fold") && !/FULL BODY FLOW/.test(mobDef), "21: Mobility par defaut n'est pas la seance complete");
+  // 22. La planche est le dernier exercice du bloc CORE (Push A : Plank Kettlebell Saw, Push B : Plank)
+  for (const [w, nm] of [["A", "Plank Kettlebell Saw"], ["B", "Plank"]]) { const blk = (w === "A" ? P.tier6OverridesA : P.tier6OverridesB).TUESDAY.blocks.find(x => /CORE/.test(x.name)); chk(blk && blk.exercises[blk.exercises.length - 1].name === nm, "22: Push " + w + " core = " + (blk && blk.exercises.map(e => e.name).join(", "))); }
+  let pushA = ""; await run({ ...base, cyclePos: { 4: 0, 5: 1, 6: 0, q: 14 } }, async (o) => { pushA = o.text(); });
+  chk(pushA.indexOf("Plank Kettlebell Saw") > pushA.indexOf("Half-Kneeling Overhead Cable Tilts") && pushA.indexOf("Half-Kneeling Overhead Cable Tilts") > 0, "22: Push A affiche la planche avant la fin du core");
   if (fails.length) { console.log("ECHEC queuetest :\n  " + fails.join("\n  ")); process.exit(1); }
   console.log("OK queuetest : 14 seances, " + lib.size + " exercices couverts, <= 60 min, FULL espaces (ecart min " + minGap + "), migration 12->14, LIGHT sans saut, Mobility reelle, Armor, fin de tour");
 })();
