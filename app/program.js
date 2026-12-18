@@ -165,7 +165,7 @@ const customLib = {
     { name: "Incline DB Curl", detail: "8 reps. Incline bench, full stretch at bottom.", track: "Reps + Weight", vid: "aTYlqC_JacQ", dr: 8 },
     { name: "Overhead Tricep Extension", detail: "10 reps. Cable or DB.", track: "Reps + Weight", vid: "T3e390Dl3XU", dr: 10 },
     { name: "Hammer Curl", detail: "8 reps. Neutral grip. Brachialis + forearm.", track: "Reps + Weight", vid: "0qzSDAfBzSw", dr: 8 },
-    { name: "Zottman Curl", detail: "8 reps. Curl up supinated, lower pronated. Bicep + forearm.", track: "Reps + Weight", vid: "ZrpRBgswtHs", dr: 8 },
+    { name: "Zottman Curl", detail: "8 reps. Curl up supinated, lower pronated. Bicep + forearm.", track: "Reps + Weight", vid: "8Ubr8L_vo1Q", dr: 8 },
     { name: "Barbell Bicep Curl", detail: "10 reps. Strict form. No swing.", track: "Reps + Weight", vid: "yRMQoSLOl6g", dr: 10 },
     { name: "Isolated Bicep Supinated Curl", detail: "12 reps each arm. Full supination at top.", track: "Reps + Weight", vid: "I_bKCYL2nL8", dr: 12 },
     { name: "Single-Arm Tricep Extension", detail: "8 reps each arm. Overhead or kickback.", track: "Reps + Weight", vid: "VgjAgAKaSPM", dr: 8 },
@@ -268,7 +268,7 @@ const rotationMap = {
   },
   "Barbell Bicep Curl": {
     light: { name: "Incline DB Curl", detail: "8 reps. Incline bench, full stretch at bottom.", track: "Reps + Weight", vid: "aTYlqC_JacQ", dr: 8 },
-    recovery: { name: "Zottman Curl", detail: "8 reps. Curl up supinated, lower pronated. Light.", track: "Reps + Weight", vid: "ZrpRBgswtHs", dr: 8 }
+    recovery: { name: "Zottman Curl", detail: "8 reps. Curl up supinated, lower pronated. Light.", track: "Reps + Weight", vid: "8Ubr8L_vo1Q", dr: 8 }
   },
   "Forearm Twist + Curl with Towel": {
     light: { name: "Forearm Pronation Curl", detail: "10 reps. Isolated pronation under load.", track: "Reps + Weight", vid: "6eAuMx5M0ho", dr: 10 },
