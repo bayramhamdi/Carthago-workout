@@ -216,6 +216,21 @@ const base = { tier: 5, cpMode: "v2", queueMode: true, workoutHistory: {}, view:
   for (const [w, nm] of [["A", "Plank Kettlebell Saw"], ["B", "Plank"]]) { const blk = (w === "A" ? P.tier6OverridesA : P.tier6OverridesB).TUESDAY.blocks.find(x => /CORE/.test(x.name)); chk(blk && blk.exercises[blk.exercises.length - 1].name === nm, "22: Push " + w + " core = " + (blk && blk.exercises.map(e => e.name).join(", "))); }
   let pushA = ""; await run({ ...base, cyclePos: { 4: 0, 5: 1, 6: 0, q: 14 } }, async (o) => { pushA = o.text(); });
   chk(pushA.indexOf("Plank Kettlebell Saw") > pushA.indexOf("Half-Kneeling Overhead Cable Tilts") && pushA.indexOf("Half-Kneeling Overhead Cable Tilts") > 0, "22: Push A affiche la planche avant la fin du core");
+  // 23. - SET descend jusqu'a 1 serie (avant : seulement les series ajoutees) ; le champ DIST se vide (avant : la distance par defaut revenait)
+  let s23 = null;
+  await run({ ...base, cyclePos: { 4: 0, 5: 5, 6: 0, q: 14 } }, async (o) => {
+    const card = () => { let c = [...o.w.document.querySelectorAll("*")].find(el => el.children.length === 0 && el.textContent.trim() === "FARMER'S CARRY"); while (c && !/\+ SET/.test(c.textContent)) c = c.parentElement; return c; };
+    const minus = () => [...card().querySelectorAll("button")].find(b => /\u2212 SET/.test(b.textContent));
+    const before = card().querySelectorAll("input").length;
+    let guard = 0; while (minus() && guard++ < 12) { minus().click(); await wait(60); }
+    const after = card().querySelectorAll("input").length;
+    const inp = card().querySelector("input"); const def = inp.value;
+    Object.getOwnPropertyDescriptor(o.w.HTMLInputElement.prototype, "value").set.call(inp, "");
+    inp.dispatchEvent(new o.w.Event("input", { bubbles: true })); await wait(80);
+    s23 = { before, after, def, cleared: card().querySelector("input").value, minus: !!minus() };
+  });
+  chk(s23 && s23.before > 2 && s23.after === 2 && !s23.minus, "23: - SET ne descend pas a 1 serie : " + JSON.stringify(s23));
+  chk(s23 && s23.def !== "" && s23.cleared === "", "23: le champ DIST ne se vide pas : " + JSON.stringify(s23));
   if (fails.length) { console.log("ECHEC queuetest :\n  " + fails.join("\n  ")); process.exit(1); }
   console.log("OK queuetest : 14 seances, " + lib.size + " exercices couverts, <= 60 min, FULL espaces (ecart min " + minGap + "), migration 12->14, LIGHT sans saut, Mobility reelle, Armor, fin de tour");
 })();

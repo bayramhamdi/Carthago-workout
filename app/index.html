@@ -1193,6 +1193,8 @@ function Carthago() {
   };
   const sL = (k, f, v) => setLogData(p => ({ ...p, [k]: { ...(p[k] || {}), [f]: v } }));
   const gL = (k, f) => (logData[k] || {})[f] || "";
+  const rV = (k, f, dr) => { const v = (logData[k] || {})[f]; return (v === undefined || v === null) ? (dr ? String(dr) : "") : v; };
+  const selAll = (e) => { const t = e.target; setTimeout(() => { try { t.select(); } catch (x) {} }, 0); };
 
   // Build a map: exerciseName → [{weight, session, date}, ...]
   // Scans all logData + workoutsA + workoutsB to find where each keyed exercise lives
@@ -2229,7 +2231,7 @@ view === "workout" && queueMode && React.createElement("div", { style: { display
             ),
             part.items.map(([partKey, ei]) => { const ex = customLib[partKey].exercises[ei];
               const ek = `custom-${partKey}-${ei}`;
-              const nSetsC = Math.min(adjSetsCustom + (xSets[ek] || 0), 8);
+              const nSetsC = Math.max(1, Math.min(adjSetsCustom + (xSets[ek] || 0), 8));
               const tk = `custom-t-${partKey}-${ei}`;
               const dn = completedEx[ek];
               const io = openTip === tk;
@@ -2250,19 +2252,19 @@ view === "workout" && queueMode && React.createElement("div", { style: { display
                   React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 3, marginBottom: hw ? 4 : 0 } },
                     React.createElement("span", { style: { width: 34, fontSize: 10, color: "var(--bone)", fontFamily: "var(--disp)", letterSpacing: "0.06em", fontWeight: 700 } }, (ex && ex.track && ex.track.includes("Seconds")) ? "SEC" : (ex && ex.track && ex.track.includes("Min")) ? "MIN" : (ex && ex.track && ex.track.includes("Dist")) ? "DIST" : "REPS"),
                     ...Array.from({ length: nSetsC }, (_, si) =>
-                      React.createElement("input", { key: si, type: "tel", value: gL(ek, "r" + (si + 1)) || (ex.dr ? String(ex.dr) : ""), onChange: e => sL(ek, "r" + (si + 1), e.target.value), style: { width: 38, height: 30, textAlign: "center", background: gL(ek, "r" + (si + 1)) ? "var(--ash-hi)" : "var(--coal)", border: "1px solid " + (gL(ek, "r" + (si + 1)) ? "rgba(255,90,31,.5)" : "var(--line)"), borderRadius: 9, color: gL(ek, "r" + (si + 1)) ? "var(--bone)" : "var(--smoke)", fontSize: 12, fontWeight: 700, outline: "none", transition: ".15s" }, placeholder: "\u2014" })
+                      React.createElement("input", { key: si, type: "tel", value: rV(ek, "r" + (si + 1), ex.dr), onFocus: selAll, onChange: e => sL(ek, "r" + (si + 1), e.target.value), style: { width: 38, height: 30, textAlign: "center", background: gL(ek, "r" + (si + 1)) ? "var(--ash-hi)" : "var(--coal)", border: "1px solid " + (gL(ek, "r" + (si + 1)) ? "rgba(255,90,31,.5)" : "var(--line)"), borderRadius: 9, color: gL(ek, "r" + (si + 1)) ? "var(--bone)" : "var(--smoke)", fontSize: 12, fontWeight: 700, outline: "none", transition: ".15s" }, placeholder: "\u2014" })
                     )
                   ),
                   hw && React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 3 } },
                     React.createElement("span", { style: { width: 34, fontSize: 10, color: "var(--bone)", fontFamily: "var(--disp)", letterSpacing: "0.06em", fontWeight: 700 } }, "KG"),
                     ...Array.from({ length: nSetsC }, (_, si) =>
-                      React.createElement("input", { key: si, type: "tel", value: gL(ek, "w" + (si + 1)), onChange: e => sL(ek, "w" + (si + 1), e.target.value), style: { width: 38, height: 30, textAlign: "center", background: gL(ek, "w" + (si + 1)) ? "var(--ash-hi)" : "var(--coal)", border: "1px solid " + (gL(ek, "w" + (si + 1)) ? "rgba(255,90,31,.5)" : "var(--line)"), borderRadius: 9, color: gL(ek, "w" + (si + 1)) ? "var(--bone)" : "var(--smoke)", fontSize: 12, fontWeight: 700, outline: "none", transition: ".15s" }, placeholder: "\u2014" })
+                      React.createElement("input", { key: si, type: "tel", value: gL(ek, "w" + (si + 1)), onFocus: selAll, onChange: e => sL(ek, "w" + (si + 1), e.target.value), style: { width: 38, height: 30, textAlign: "center", background: gL(ek, "w" + (si + 1)) ? "var(--ash-hi)" : "var(--coal)", border: "1px solid " + (gL(ek, "w" + (si + 1)) ? "rgba(255,90,31,.5)" : "var(--line)"), borderRadius: 9, color: gL(ek, "w" + (si + 1)) ? "var(--bone)" : "var(--smoke)", fontSize: 12, fontWeight: 700, outline: "none", transition: ".15s" }, placeholder: "\u2014" })
                     )
                   )
                 ),
                 React.createElement("div", { style: { display: "flex", gap: 5, marginTop: 7, paddingLeft: 28, flexWrap: "wrap" } },
                   React.createElement("button", { onClick: () => setXSets(p => Object.assign({}, p, { [ek]: (p[ek] || 0) + 1 })), style: { fontSize: 9, fontWeight: 700, padding: "5px 12px", borderRadius: 8, border: "1px solid var(--line-2)", background: "transparent", color: "var(--ember-2)", cursor: "pointer", fontFamily: "var(--disp)", letterSpacing: "0.06em" } }, "+ SET"),
-                  (xSets[ek] > 0) ? React.createElement("button", { onClick: () => setXSets(p => { const n = Object.assign({}, p); n[ek] = Math.max((p[ek] || 0) - 1, 0); return n; }), style: { fontSize: 9, fontWeight: 700, padding: "5px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "transparent", color: "var(--dim)", cursor: "pointer", fontFamily: "var(--disp)" } }, "\u2212 SET") : null,
+                  (nSetsC > 1) ? React.createElement("button", { onClick: () => setXSets(p => { const n = Object.assign({}, p); n[ek] = (p[ek] || 0) - 1; return n; }), style: { fontSize: 9, fontWeight: 700, padding: "5px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "transparent", color: "var(--dim)", cursor: "pointer", fontFamily: "var(--disp)" } }, "\u2212 SET") : null,
                   ex.track && ex.track.includes("Seconds") && React.createElement("button", { onClick: () => { const filled = Array.from({ length: nSetsC }, (_, i) => gL(ek, "r" + (i + 1))); let idx = filled.findIndex(v => !v); if (idx < 0) idx = nSetsC - 1; setHoldT({ ek, name: ex.name, target: ex.dr || 30, up: /dead hang/i.test(ex.name), eachSide: /each (side|arm|leg|hand)/i.test(ex.detail || ""), setIdx: idx, nSets: nSetsC, k: Date.now() }); }, style: { fontSize: 9, fontWeight: 800, padding: "6px 12px", borderRadius: 8, border: "1px solid var(--ember)", background: "var(--ember)", color: "#fff", cursor: "pointer", fontFamily: "var(--disp)", letterSpacing: "0.06em" } }, "\u23F1 START TIMER")
                 ),
                 io && React.createElement("div", { style: { background: "var(--ash)", border: "1px solid var(--line-2)", borderTop: "1px solid " + part.color + "40", borderRadius: "0 0 10px 10px", padding: "9px 11px", marginTop: 5 } },
@@ -2374,7 +2376,7 @@ view === "workout" && queueMode && React.createElement("div", { style: { display
             const isRotated = !!rotVariant;
 
             const ek = `${wk}-${bi}-${origEx.name}`;
-            const nSets = Math.min(adjSets + (xSets[ek] || 0), 8);
+            const nSets = Math.max(1, Math.min(adjSets + (xSets[ek] || 0), 8));
             const tk = `${wk}-t-${bi}-${ei}`;
             const dn = completedEx[ek];
             const io = openTip === tk;
@@ -2411,17 +2413,17 @@ view === "workout" && queueMode && React.createElement("div", { style: { display
                 React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 3, marginBottom: hw ? 4 : 0 } },
                   React.createElement("span", { style: { width: 34, fontSize: 10, color: "var(--bone)", fontFamily: "var(--disp)", letterSpacing: "0.06em", fontWeight: 700 } }, (ex && ex.track && ex.track.includes("Seconds")) ? "SEC" : (ex && ex.track && ex.track.includes("Min")) ? "MIN" : (ex && ex.track && ex.track.includes("Dist")) ? "DIST" : "REPS"),
                   ...Array.from({ length: nSets }, (_, si) =>
-                    React.createElement("input", { key: si, type: "tel", value: gL(ek, "r" + (si + 1)) || (ex.dr ? String(ex.dr) : ""), onChange: e => sL(ek, "r" + (si + 1), e.target.value), style: { width: 38, height: 30, textAlign: "center", background: gL(ek, "r" + (si + 1)) ? "var(--ash-hi)" : "var(--coal)", border: "1px solid " + (gL(ek, "r" + (si + 1)) ? "rgba(255,90,31,.5)" : "var(--line)"), borderRadius: 9, color: gL(ek, "r" + (si + 1)) ? "var(--bone)" : "var(--smoke)", fontSize: 12, fontWeight: 700, outline: "none", transition: ".15s" }, placeholder: "\u2014" })
+                    React.createElement("input", { key: si, type: "tel", value: rV(ek, "r" + (si + 1), ex.dr), onFocus: selAll, onChange: e => sL(ek, "r" + (si + 1), e.target.value), style: { width: 38, height: 30, textAlign: "center", background: gL(ek, "r" + (si + 1)) ? "var(--ash-hi)" : "var(--coal)", border: "1px solid " + (gL(ek, "r" + (si + 1)) ? "rgba(255,90,31,.5)" : "var(--line)"), borderRadius: 9, color: gL(ek, "r" + (si + 1)) ? "var(--bone)" : "var(--smoke)", fontSize: 12, fontWeight: 700, outline: "none", transition: ".15s" }, placeholder: "\u2014" })
                   )
                 ),
                 hw && React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 3 } },
                   React.createElement("span", { style: { width: 34, fontSize: 10, color: "var(--bone)", fontFamily: "var(--disp)", letterSpacing: "0.06em", fontWeight: 700 } }, "KG"),
                   ...Array.from({ length: nSets }, (_, si) =>
-                    React.createElement("input", { key: si, type: "tel", value: gL(ek, "w" + (si + 1)), onChange: e => sL(ek, "w" + (si + 1), e.target.value), style: { width: 38, height: 30, textAlign: "center", background: gL(ek, "w" + (si + 1)) ? "var(--ash-hi)" : "var(--coal)", border: "1px solid " + (gL(ek, "w" + (si + 1)) ? "rgba(255,90,31,.5)" : "var(--line)"), borderRadius: 9, color: gL(ek, "w" + (si + 1)) ? "var(--bone)" : "var(--smoke)", fontSize: 12, fontWeight: 700, outline: "none", transition: ".15s" }, placeholder: "\u2014" })
+                    React.createElement("input", { key: si, type: "tel", value: gL(ek, "w" + (si + 1)), onFocus: selAll, onChange: e => sL(ek, "w" + (si + 1), e.target.value), style: { width: 38, height: 30, textAlign: "center", background: gL(ek, "w" + (si + 1)) ? "var(--ash-hi)" : "var(--coal)", border: "1px solid " + (gL(ek, "w" + (si + 1)) ? "rgba(255,90,31,.5)" : "var(--line)"), borderRadius: 9, color: gL(ek, "w" + (si + 1)) ? "var(--bone)" : "var(--smoke)", fontSize: 12, fontWeight: 700, outline: "none", transition: ".15s" }, placeholder: "\u2014" })
                   )
                 )
               ),
-              React.createElement("div", { style: { display: "flex", gap: 5, marginTop: 7, paddingLeft: 28 } }, React.createElement("button", { onClick: () => setXSets(p => Object.assign({}, p, { [ek]: (p[ek] || 0) + 1 })), style: { fontSize: 9, fontWeight: 700, padding: "5px 12px", borderRadius: 8, border: "1px solid var(--line-2)", background: "transparent", color: "var(--ember-2)", cursor: "pointer", fontFamily: "var(--disp)", letterSpacing: "0.06em" } }, "+ SET"), (xSets[ek] > 0) ? React.createElement("button", { onClick: () => setXSets(p => { const n = Object.assign({}, p); n[ek] = Math.max((p[ek] || 0) - 1, 0); return n; }), style: { fontSize: 9, fontWeight: 700, padding: "5px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "transparent", color: "var(--dim)", cursor: "pointer", fontFamily: "var(--disp)" } }, "\u2212 SET") : null),
+              React.createElement("div", { style: { display: "flex", gap: 5, marginTop: 7, paddingLeft: 28 } }, React.createElement("button", { onClick: () => setXSets(p => Object.assign({}, p, { [ek]: (p[ek] || 0) + 1 })), style: { fontSize: 9, fontWeight: 700, padding: "5px 12px", borderRadius: 8, border: "1px solid var(--line-2)", background: "transparent", color: "var(--ember-2)", cursor: "pointer", fontFamily: "var(--disp)", letterSpacing: "0.06em" } }, "+ SET"), (nSets > 1) ? React.createElement("button", { onClick: () => setXSets(p => { const n = Object.assign({}, p); n[ek] = (p[ek] || 0) - 1; return n; }), style: { fontSize: 9, fontWeight: 700, padding: "5px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "transparent", color: "var(--dim)", cursor: "pointer", fontFamily: "var(--disp)" } }, "\u2212 SET") : null),
               React.createElement("div", { style: { display: "flex", gap: 5, marginTop: 6, paddingLeft: 28, flexWrap: "wrap", alignItems: "center" } },
                 ex.track && ex.track.includes("Seconds") && React.createElement("button", { onClick: () => { const filled = Array.from({ length: nSets }, (_, i) => gL(ek, "r" + (i + 1))); let idx = filled.findIndex(v => !v); if (idx < 0) idx = nSets - 1; setHoldT({ ek, name: ex.name, target: ex.dr || 30, up: /dead hang/i.test(ex.name), eachSide: /each (side|arm|leg|hand)/i.test(ex.detail || ""), setIdx: idx, nSets, k: Date.now() }); }, style: { fontSize: 9, fontWeight: 800, padding: "6px 12px", borderRadius: 8, border: "1px solid var(--ember)", background: "var(--ember)", color: "#fff", cursor: "pointer", fontFamily: "var(--disp)", letterSpacing: "0.06em" } }, "\u23F1 START TIMER"),
                 (!origEx.key && !/PREP|WARM-UP|CARS|ACTIVATION/.test(block.name.toUpperCase()) && swapCands(block, origEx.name).length > 0) && React.createElement("button", { onClick: () => setSwapOpen(swapOpen === ek ? null : ek), style: { fontSize: 9, fontWeight: 700, padding: "5px 11px", borderRadius: 8, border: "1px solid " + (swEx ? "var(--ember)" : "var(--line-2)"), background: "transparent", color: swEx ? "var(--ember-2)" : "var(--smoke)", cursor: "pointer", fontFamily: "var(--disp)", letterSpacing: "0.06em" } }, swEx ? "\u21C4 SWAPPED" : "\u21C4 SWAP"),
